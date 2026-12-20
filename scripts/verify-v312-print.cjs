@@ -994,9 +994,12 @@ async function checkMobilePrintRouting() {
 //   背景：v3.1.5 有用户报告拆解条 SVG「循环重复排布」（1,2,3,1,2,3…）。全 git 历史
 //   核查确认代码从未存在循环补满实现 —— loadStrokesDirect 恒为
 //   `for (let k = 0; k < strokeCount; k++) createStrokeSVG(strokes, k)`，k 逐笔 +1、
-//   strokeCount-1 即止；重复排布来自旧缓存构建（PWA precache revision:null 缺陷，
-//   见 vite.config.js v3.1.5 注释与本版本 CHANGELOG）。本组断言把现行为固化为回归
-//   断言，防未来回归（尤其帅小呆移植）。
+//   strokeCount-1 即止。
+//   ⚠ 归因更正（2026-12-20）：此前记为「重复排布来自旧缓存构建」**有误**。真实根因是
+//   块帖 scheduleStrokeHeal（+3.5s/+7s）把"还在笔画队列里排队、因而为空"的条带当成
+//   未加载而重复入队 → 同一条带被追加 2–3 套（第二套从第 1 笔重新开始）。已由
+//   strokes.loadStrokes 的同容器幂等修复。本组只用 5 个字：队列在补种之前就排空，
+//   **命不中该竞态**；竞态回归断言见 verify-block-table.cjs 断言组 16（16a/16b）。
 //   可伪性说明：svg 数是对真实 DOM 的 querySelectorAll 计数，N 独立取自「N画」pill/span
 //   文本 —— 若未来引入循环补满（svg 数 > N）或截断/徽标，断言立即翻红，并非恒真式。
 //   C8a 块帖：每个 .bt-block[data-char] → .bt-pill 文本解析 N（块帖计数由 pill 承担，

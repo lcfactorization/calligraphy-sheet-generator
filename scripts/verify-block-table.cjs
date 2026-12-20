@@ -78,6 +78,10 @@
 //          （在断言 9 经典态取证）
 //   15e 多笔画拆解条：所有 .bt-stroke-strip 无溢出裁切（scrollWidth≤clientWidth+1）；
 //          被 display:none 截断的条必须带 "+N" 徽标（.bt-strip-more）——绝不静默裁切
+//   16a-16b 拆解条单套不变量 · 自愈补种竞态（v3.1.5 用户反馈：末笔之后又从第 1 笔重排）：
+//          16a 新开页把字库压后 12s，复现两轮补种（+3.5s/+7s）抢在首次填充之前（竞态窗口
+//          「首张 svg − 挂载」> 7s 为证）→ 每条 svg 数 == N（N 取自 hanziDataStore）、
+//          计数 span 恰 1、无徽标；16b 已填充条带重复入队 ×2 后内容不变
 //
 // 运行：npm run verify:blocktable （即 node scripts/verify-block-table.cjs）
 // 退出码：任一 FAIL → 1；全部 PASS（含 WARN）→ 0
@@ -1415,6 +1419,160 @@ function snapshotBlocksInPage() {
         } catch (e15) {
             record('HARNESS[断言 15] 自身异常', 'FAIL',
                 (e15 && e15.stack ? e15.stack.split('\n').slice(0, 4).join(' | ') : String(e15)), 'no throw');
+        }
+
+        // ════════════ 断言 16：拆解条单套不变量 · 自愈补种竞态（v3.1.5 用户反馈）════════════
+        // 现象（用户 PDF 取证）：拆解条末笔之后又从第 1 笔重新排一遍 —— ≤12 画的字字形封顶
+        // 6mm、条带有空位，第二套外露；多笔画字第二套被条带 overflow:hidden 裁掉（DOM 里照样存在）。
+        // 根因：scheduleStrokeHeal（挂载后 +3.5s/+7s）以「条带为空」判定「未加载」并重新
+        //   入队 loadStrokes；但队列积压（198 字样张 / 机器慢）时条带只是**还没轮到**，于是
+        //   同一条带被追加 2–3 套（实测时间线：pending 在 +3.5s 149→285、+7s 238→316）。
+        //   C8 只用 5 个字，队列在补种之前就排空，从未命中该窗口。
+        // 判据（N 一律取自 hanziDataStore 数据本身，独立于被测的 pill/条带文本，防恒真）：
+        //   16a 真实竞态复现 —— 新开页把离线字库请求压后 12s（两轮补种必先于首次填充），
+        //       12 字样本生成并排空队列后：每条 svg 数 == N、计数 span 恰 1 个、无徽标；
+        //       另以「首张 svg − 挂载」耗时 > 7s 证明竞态窗口确已被走到（否则报 FAIL 而非虚绿）；
+        //   16b 定向重放 —— 对已填充条带再调 loadStrokes ×2（等价于补种命中「已排队/已
+        //       填充」条带），队列排空后 svg 数与子节点数均不变。
+        try {
+            const P16_TEXT = '融燕鸳鸯惠崇芦芽短梅溪泛';   // 用户 PDF 首页样本（含 16 画字）
+            // 新开页与主页同源共享 localStorage：显式播种块帖版式（只写不派发，不打扰主页）
+            await page.evaluate(writeSettingInPage, { layoutType: 'block-table' });
+            const p16 = await browser.newPage();
+            let snap16 = null;
+            let race16 = null;
+            try {
+                await p16.setViewport({ width: 1280, height: 900 });
+                await p16.bringToFront();
+                await p16.setRequestInterception(true);
+                p16.on('request', (req) => {
+                    const u = req.url();
+                    if (/\.(woff2?|ttf|otf)(\?|$)/i.test(u)) { req.abort().catch(() => {}); return; }
+                    // 字库压后 12s：+3.5s/+7s 两轮补种必然打在"全部条带仍为空"的窗口内
+                    if (/hanzi-data-embedded\.js(\?|$)/.test(u)) {
+                        setTimeout(() => req.continue().catch(() => {}), 12000);
+                        return;
+                    }
+                    // 字库未就绪时 getCharDataAsync 会逐字走 CDN 备选 —— 掐断，断言不依赖外网
+                    if (/cdn\.jsdelivr\.net/.test(u)) { req.abort().catch(() => {}); return; }
+                    req.continue().catch(() => {});
+                });
+                await p16.goto(BASE + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+                await p16.waitForFunction(() => !!document.getElementById('generate-btn'), { timeout: 30000 });
+                await p16.evaluate(clearInputInPage);   // 同文件头「并发渲染窗口的规避」
+                const started16 = await p16.waitForFunction(() => {
+                    const c = document.getElementById('grid-container');
+                    return !!c && c.classList.contains('svg-mode');
+                }, { timeout: 30000, polling: 400 }).then(() => true).catch(() => false);
+                // 竞态窗口记录器：挂载时刻 / 首张 svg 时刻（相对生成点击）
+                await p16.evaluate(() => {
+                    window.__p16 = { mountedAt: null, firstSvgAt: null };
+                    const t0 = performance.now();
+                    const tick = () => {
+                        const s = window.__p16;
+                        if (s.mountedAt === null && document.querySelector('#grid-container .bt-stroke-strip[data-bt-strip]')) {
+                            s.mountedAt = Math.round(performance.now() - t0);
+                        }
+                        if (s.firstSvgAt === null && document.querySelector('#grid-container .bt-stroke-strip svg')) {
+                            s.firstSvgAt = Math.round(performance.now() - t0);
+                        }
+                        if (s.firstSvgAt === null) setTimeout(tick, 100);
+                    };
+                    tick();
+                });
+                await p16.evaluate(setInputAndGenerateInPage, P16_TEXT);
+                // 等队列排空且每条都有 svg（90s：含 12s 字库压后）
+                const filled16 = await p16.waitForFunction((n) => {
+                    const strips = document.querySelectorAll('#grid-container .bt-stroke-strip[data-bt-strip]');
+                    if (strips.length !== n) return false;
+                    const q = window.__getStrokeQueueStatus ? window.__getStrokeQueueStatus() : null;
+                    if (!q || q.pending !== 0 || q.loading) return false;
+                    return Array.from(strips).every(s => !!s.querySelector('svg'));
+                }, { timeout: 90000, polling: 500 }, P16_TEXT.length).then(() => true).catch(() => false);
+                race16 = await p16.evaluate(() => Object.assign({}, window.__p16));
+                snap16 = await p16.evaluate(async () => {
+                    const store = await import('/src/modules/hanziDataStore.js');
+                    return Array.from(document.querySelectorAll('#grid-container .bt-block[data-char]')).map(b => {
+                        const ch = b.getAttribute('data-char');
+                        const strip = b.querySelector('.bt-stroke-strip');
+                        const data = store.getCharData(ch);
+                        return {
+                            ch,
+                            n: data && data.strokes ? data.strokes.length : null,
+                            svgs: strip ? strip.querySelectorAll('svg').length : 0,
+                            countSpans: strip ? strip.querySelectorAll(':scope > span:not(.bt-strip-more)').length : 0,
+                            badge: !!(strip && strip.querySelector('.bt-strip-more'))
+                        };
+                    });
+                });
+                check('16a-prep 字库压后 12s 的 12 字块帖渲染就绪（队列排空且每条有 svg）',
+                    started16 && filled16 && snap16.length === P16_TEXT.length && snap16.every(x => x.n > 0),
+                    { started16, filled16, strips: snap16.length, chars: snap16.map(x => x.ch + ':' + x.n).join(' ') },
+                    `${P16_TEXT.length} 条且数据齐全`);
+            } catch (e16a) {
+                record('HARNESS[断言 16a] 自身异常', 'FAIL',
+                    (e16a && e16a.stack ? e16a.stack.split('\n').slice(0, 4).join(' | ') : String(e16a)), 'no throw');
+            } finally {
+                await p16.close().catch(() => {});
+                await page.bringToFront().catch(() => {});
+            }
+            if (snap16 && snap16.length) {
+                const gap16 = race16 && race16.mountedAt !== null && race16.firstSvgAt !== null
+                    ? race16.firstSvgAt - race16.mountedAt : null;
+                check(`16a-0 竞态窗口确已走到：首张 svg − 挂载 = ${gap16}ms > 7000ms（两轮补种均先于首次填充）`,
+                    gap16 !== null && gap16 > 7000, race16, 'gap > 7000');
+                const dup16 = snap16.filter(x => x.n > 0 && x.svgs !== x.n);
+                check('16a-1 自愈补种竞态下每条拆解条 svg 数 == 笔画数 N（末笔即止，无第二套从头再排）',
+                    dup16.length === 0,
+                    { dup: dup16.map(x => x.ch + ':' + x.svgs + '/' + x.n), strips: snap16.length,
+                      total: snap16.reduce((a, x) => a + x.svgs, 0), expectTotal: snap16.reduce((a, x) => a + x.n, 0) },
+                    '全部 svgs == N');
+                const spans16 = snap16.filter(x => x.countSpans !== 1 || x.badge);
+                check('16a-2 每条拆解条计数 span 恰 1 个且无 "+N" 徽标（未被重复填充、未被挤压截断）',
+                    spans16.length === 0,
+                    spans16.map(x => ({ ch: x.ch, countSpans: x.countSpans, badge: x.badge })), '{countSpans:1, badge:false}');
+            }
+
+            // ── 16b 定向重放：主页当前为块帖单字「床」（15f 之后），条带已填充且已归一化 ──
+            const before16b = await page.evaluate(async () => {
+                const mod = await import('/src/modules/strokes.js');
+                const strip = document.querySelector('#grid-container .bt-stroke-strip[data-bt-strip]');
+                if (!strip) return { ok: false };
+                const ch = strip.getAttribute('data-bt-strip');
+                const ret = [mod.loadStrokes(ch, strip), mod.loadStrokes(ch, strip)];
+                return { ok: true, ch, ret, svgs: strip.querySelectorAll('svg').length, children: strip.children.length };
+            });
+            if (!before16b.ok) {
+                check('16b-prep 主页存在已填充的块帖拆解条', false, before16b, 'strip 存在');
+            } else {
+                const idle16b = await page.waitForFunction(() => {
+                    const q = window.__getStrokeQueueStatus ? window.__getStrokeQueueStatus() : null;
+                    return !!q && q.pending === 0 && !q.loading;
+                }, { timeout: 30000, polling: 300 }).then(() => true).catch(() => false);
+                const after16b = await page.evaluate(async (ch) => {
+                    const store = await import('/src/modules/hanziDataStore.js');
+                    const strip = document.querySelector('#grid-container .bt-stroke-strip[data-bt-strip="' + ch + '"]');
+                    const data = store.getCharData(ch);
+                    const first = strip ? strip.querySelector('svg') : null;
+                    return {
+                        svgs: strip ? strip.querySelectorAll('svg').length : 0,
+                        children: strip ? strip.children.length : 0,
+                        n: data && data.strokes ? data.strokes.length : null,
+                        firstSizeKept: !!(first && first.style.width)   // 归一化写入的内联尺寸未被重排覆盖
+                    };
+                }, before16b.ch);
+                check(`16b-1 已填充条带重复入队 ×2 后内容不变：svg ${before16b.svgs} → ${after16b.svgs}（N=${after16b.n}），子节点 ${before16b.children} → ${after16b.children}`,
+                    idle16b && after16b.n > 0 && before16b.svgs === after16b.n &&
+                    after16b.svgs === after16b.n && after16b.children === before16b.children &&
+                    after16b.children === after16b.n + 1,
+                    { idle16b, ch: before16b.ch, before: { svgs: before16b.svgs, children: before16b.children }, after: after16b },
+                    '{svgs == N, children == N+1}');
+                check('16b-2 重复入队未触发重排：首张 svg 的归一化内联尺寸仍在',
+                    after16b.firstSizeKept, after16b, 'firstSizeKept:true');
+            }
+        } catch (e16) {
+            record('HARNESS[断言 16] 自身异常', 'FAIL',
+                (e16 && e16.stack ? e16.stack.split('\n').slice(0, 4).join(' | ') : String(e16)), 'no throw');
         }
 
         // 全程页面异常（与 verify-incremental-refresh 同款收尾断言）

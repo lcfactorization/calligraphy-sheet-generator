@@ -402,6 +402,48 @@
       "note": ""
     },
     {
+      "name": "16a-prep 字库压后 12s 的 12 字块帖渲染就绪（队列排空且每条有 svg）",
+      "status": "PASS",
+      "observed": "{\"started16\":true,\"filled16\":true,\"strips\":12,\"chars\":\"融:16 燕:16 鸳:10 鸯:10 惠:12 崇:11 芦:7 芽:7 短:12 梅:11 溪:13 泛:7\"}",
+      "expected": "12 条且数据齐全",
+      "note": ""
+    },
+    {
+      "name": "16a-0 竞态窗口确已走到：首张 svg − 挂载 = 11027ms > 7000ms（两轮补种均先于首次填充）",
+      "status": "PASS",
+      "observed": "{\"mountedAt\":0,\"firstSvgAt\":11027}",
+      "expected": "gap > 7000",
+      "note": ""
+    },
+    {
+      "name": "16a-1 自愈补种竞态下每条拆解条 svg 数 == 笔画数 N（末笔即止，无第二套从头再排）",
+      "status": "PASS",
+      "observed": "{\"dup\":[],\"strips\":12,\"total\":132,\"expectTotal\":132}",
+      "expected": "全部 svgs == N",
+      "note": ""
+    },
+    {
+      "name": "16a-2 每条拆解条计数 span 恰 1 个且无 \"+N\" 徽标（未被重复填充、未被挤压截断）",
+      "status": "PASS",
+      "observed": "[]",
+      "expected": "{countSpans:1, badge:false}",
+      "note": ""
+    },
+    {
+      "name": "16b-1 已填充条带重复入队 ×2 后内容不变：svg 7 → 7（N=7），子节点 8 → 8",
+      "status": "PASS",
+      "observed": "{\"idle16b\":true,\"ch\":\"床\",\"before\":{\"svgs\":7,\"children\":8},\"after\":{\"svgs\":7,\"children\":8,\"n\":7,\"firstSizeKept\":true}}",
+      "expected": "{svgs == N, children == N+1}",
+      "note": ""
+    },
+    {
+      "name": "16b-2 重复入队未触发重排：首张 svg 的归一化内联尺寸仍在",
+      "status": "PASS",
+      "observed": "{\"svgs\":7,\"children\":8,\"n\":7,\"firstSizeKept\":true}",
+      "expected": "firstSizeKept:true",
+      "note": ""
+    },
+    {
       "name": "Z1 全程无未捕获页面异常",
       "status": "PASS",
       "observed": "",

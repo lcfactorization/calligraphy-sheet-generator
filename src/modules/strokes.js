@@ -45,6 +45,17 @@ export function createStrokeSVG(strokes, currentIndex) {
 const strokeQueue = [];
 let strokeLoading = false;
 let strokeLoadPromise = null;
+// v3.1.5：在途容器登记（已入队 / 正在加载）。同一容器在途期间再次 loadStrokes 一律忽略。
+//   背景（用户反馈：拆解条末笔之后又从第 1 笔重新排一遍）：块帖"自愈补种"按"条带为空"
+//   判定"未加载"并重新入队，但队列积压（198 字样张 / 机器慢）时条带只是**还没轮到**，
+//   于是同一条带被追加 2–3 套。WeakSet：容器随字帖重渲染被丢弃后可被 GC，无需手工清理。
+const pendingContainers = new WeakSet();
+
+/** 容器内是否已有笔画拆解 SVG（已填充的容器不再重复加载） */
+function hasStrokeSVGs(container) {
+    return !!(container && typeof container.querySelector === 'function' &&
+        container.querySelector('svg.stroke-svg'));
+}
 
 function loadStrokesDirect(char, strokeContainer) {
     const tempDiv = document.createElement('div');
@@ -68,16 +79,21 @@ function loadStrokesDirect(char, strokeContainer) {
         },
     });
     return writer.setCharacter(char).then(() => {
-        const strokes = writer._character.strokes;
-        const strokeCount = strokes.length;
-        const strokeCountSpan = document.createElement('span');
-        strokeCountSpan.textContent = `${strokeCount}画`;
-        strokeCountSpan.style.marginRight = '6px';
-        strokeContainer.appendChild(strokeCountSpan);
-        for (let k = 0; k < strokeCount; k++) {
-            const svg = createStrokeSVG(strokes, k);
-            svg.classList.add('stroke-svg');
-            strokeContainer.appendChild(svg);
+        // v3.1.5：写入前再校验一次 —— 容器已有笔画 SVG 则不追加（见 loadStrokes 的幂等说明）。
+        // 这是最后一道闸：即使同一容器因任何缘故被排了两次队，第二套也绝不落到 DOM
+        // （loadStrokes 已在入队口去重，此处只兜底）。
+        if (!hasStrokeSVGs(strokeContainer)) {
+            const strokes = writer._character.strokes;
+            const strokeCount = strokes.length;
+            const strokeCountSpan = document.createElement('span');
+            strokeCountSpan.textContent = `${strokeCount}画`;
+            strokeCountSpan.style.marginRight = '6px';
+            strokeContainer.appendChild(strokeCountSpan);
+            for (let k = 0; k < strokeCount; k++) {
+                const svg = createStrokeSVG(strokes, k);
+                svg.classList.add('stroke-svg');
+                strokeContainer.appendChild(svg);
+            }
         }
         document.body.removeChild(tempDiv);
     }).catch(error => {
@@ -92,7 +108,7 @@ function processStrokeQueue() {
     if (!isReady()) {
         hanziDataReady().then(processStrokeQueue).catch(() => {
             // 数据加载失败也清空队列，避免无限等待
-            strokeQueue.length = 0;
+            clearStrokeQueue();
         });
         return;
     }
@@ -100,6 +116,8 @@ function processStrokeQueue() {
     const { char, container } = strokeQueue.shift();
     loadStrokesDirect(char, container).finally(() => {
         strokeLoading = false;
+        // v3.1.5：任务结束（成功 / 失败 / 已被兜底跳过）即解除在途登记
+        pendingContainers.delete(container);
         if (strokeQueue.length > 0) {
             const rId = typeof requestIdleCallback === 'function'
                 ? requestIdleCallback(processStrokeQueue)
@@ -116,9 +134,13 @@ function processStrokeQueue() {
 
 /** 清空笔画加载队列（重新生成字帖时调用，避免旧任务积压） */
 export function clearStrokeQueue() {
+    // v3.1.5：被丢弃的任务必须同步解除在途登记，否则容器会被永久当成"排队中"而无法再加载
+    for (const item of strokeQueue) {
+        if (item.container) pendingContainers.delete(item.container);
+    }
     strokeQueue.length = 0;
     // 注意：当前正在加载的任务无法中断，
-    // 但它完成后会因队列为空而停止
+    // 但它完成后会因队列为空而停止（其登记在 processStrokeQueue 的 finally 里解除）
 }
 
 /** 等待所有笔画加载完成（用于打印前等待） */
@@ -142,9 +164,23 @@ if (typeof window !== 'undefined') {
     });
 }
 
+/**
+ * 排队加载某字的笔顺拆解。
+ * v3.1.5：同一容器幂等 —— 已在队列中 / 正在加载 / 已有笔画 SVG 的容器不再重复入队，
+ * 保证每个容器至多填充一套（每笔一张、末笔即止）。
+ * @param {string} char
+ * @param {HTMLElement} strokeContainer
+ * @returns {boolean} 是否真正入队（false = 已在途或已填充，本次调用被忽略）
+ */
 export function loadStrokes(char, strokeContainer) {
+    if (strokeContainer && typeof strokeContainer.querySelector === 'function') {
+        if (pendingContainers.has(strokeContainer)) return false;
+        if (hasStrokeSVGs(strokeContainer)) return false;
+        pendingContainers.add(strokeContainer);
+    }
     strokeQueue.push({ char, container: strokeContainer });
     const rId = typeof requestIdleCallback === 'function'
         ? requestIdleCallback(processStrokeQueue)
         : setTimeout(processStrokeQueue, 0);
+    return true;
 }

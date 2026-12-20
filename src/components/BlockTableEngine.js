@@ -883,6 +883,12 @@ function blockFootMM(rows, zrows) {
  * scheduleStrokeHeal —— 块帖笔画信息自愈补种（v3.1.1）。
  * 两轮（+3.5s / +7s）：空拆解条重新入队 loadStrokes、空 pill 重新 fillStrokeCountPill；
  * 幂等（有内容即跳过），不影响正常渲染与分页预算。
+ *
+ * v3.1.5（用户反馈：拆解条末笔之后又从第 1 笔重新排一遍）：**空 ≠ 未加载**。
+ *   队列积压时（198 字样张 / 机器慢），条带在补种时刻只是"还没轮到"，此前被当成空条
+ *   再次入队 → 同一条带被追加 2–3 套（≤12 画的字第二套外露，多笔画字第二套被裁掉）。
+ *   现由 strokes.loadStrokes 保证同一容器幂等（在途 / 已填充一律忽略），补种只对
+ *   **真正没加载过**（不在队列、也没有 svg）的条带生效。
  * @param {HTMLElement} sheet - .bt-sheet（挂载后生效）
  */
 function scheduleStrokeHeal(sheet) {
@@ -890,6 +896,7 @@ function scheduleStrokeHeal(sheet) {
     const healPass = () => {
         if (!sheet.isConnected) return;
         // 1) 空拆解条补种（仅真块：data-bt-strip 已写、且没有任何子节点）
+        //    排队中/加载中的条带也满足"无子节点"，loadStrokes 内部去重，不会二次入队
         sheet.querySelectorAll('.bt-stroke-strip[data-bt-strip]').forEach(strip => {
             if (strip.children.length === 0) {
                 loadStrokes(strip.getAttribute('data-bt-strip'), strip);
