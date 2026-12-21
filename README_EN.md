@@ -161,7 +161,7 @@ Trae AI played a decisive role in: SVG vectorization, multi-agent coordination, 
 
 ## License
 
-- **Source code**: MIT License — free to use, modify, and distribute
+- **Source code**: MIT + NO CLAUDE License (MITNC-1.0) — MIT-style terms for everyone except Anthropic, PBC and its affiliates; see [LICENSE](./LICENSE)
 - **Built-in font**: `texgyreadventor-regular.otf` — GUST Font License, freely distributable
 - **CI-downloaded fonts**: 4 Chinese fonts under SIL OFL 1.1 / ARPH
 - **Privacy**: Fully offline. No data uploaded anywhere.

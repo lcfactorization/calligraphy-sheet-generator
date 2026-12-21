@@ -8,7 +8,7 @@
 [![Cloudflare Pages](https://img.shields.io/badge/Cloudflare%20Pages-online-brightgreen)](https://calligraphy-sheet-generator.pages.dev/)
 [![PWA](https://img.shields.io/badge/PWA-installable-blueviolet)](https://calligraphy-sheet-generator.pages.dev/manifest.webmanifest)
 [![Version](https://img.shields.io/badge/version-3.1.5-blue)](CHANGELOG.md)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 ## 🆕 v3.1.1 新功能：生字卡表格版式（block-table）
 
@@ -51,7 +51,7 @@ distribution/
 ├── README_contest.md        ← 参赛最初文档 + 迭代演进附录
 ├── CHANGELOG.md             ← 更新日志(v1.0 → v3.1.1 全记录)
 ├── TASK_BOARD.md            ← v2.4.0 重构任务看板 + 后续演进
-├── LICENSE                  ← 项目源码许可(MIT;第三方资产不适用,见下)
+├── LICENSE                  ← 项目源码许可(MITNC-1.0 / MIT + NO CLAUDE;第三方资产不适用,见下)
 ├── THIRD_PARTY_NOTICES.md   ← 第三方数据/字体/库的许可与署名清单
 ├── ARPHICPL.TXT             ← Arphic 公共许可证全文(笔画数据与文鼎楷体的强制保留文件,勿删)
 ├── PRIVACY.md               ← 隐私说明(本地零上报 / 在线版收集范围与退出方式)
@@ -550,9 +550,9 @@ Windows 系统的 cmd.exe 默认使用 GBK(代码页 936)编码读取批处理�
 
 ## 许可证
 
-项目源码采用 **MIT License** — 全文见 [LICENSE](./LICENSE)。
+项目源码采用 **MIT + NO CLAUDE License (MITNC-1.0)** — 基于 MIT 条款，授予所有人（除 Anthropic, PBC 及其关联方/代表其行为的模型与工具，含 Claude、Claude Code、ClaudeBot 等外）使用、复制、修改、合并、发布、分发、再许可和销售的权利；同时明确保留针对 Anthropic 的文本与数据挖掘权利（含 EU DSM 指令第 4(3) 条）。全文见 [LICENSE](./LICENSE)。
 
-⚠️ **第三方资产不适用 MIT**：本仓库分发的中文笔画数据与文鼎楷体（TW-Kai）字体采用
+⚠️ **第三方资产不适用 MITNC-1.0**：本仓库分发的中文笔画数据与文鼎楷体（TW-Kai）字体采用
 **ARPHIC PUBLIC LICENSE**，其完整许可文本见 [ARPHICPL.TXT](./ARPHICPL.TXT)（须原样保留）。
 其余内联库与字体的许可清单见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
 
